@@ -1,25 +1,67 @@
 const prisma = require('../../config/prisma');
 const notificationsService = require('../notifications/notifications.service');
 
+const STATUS_TO_ESTADO = {
+  AVAILABLE: 'DISPONIBLE',
+  RESERVED: 'RESERVADO',
+  SOLD: 'VENDIDO',
+};
+
+function mapToVehiculoEstado(status) {
+  if (!status) return undefined;
+  return STATUS_TO_ESTADO[status] || status;
+}
+
+function normalizeVehiclePayload(data) {
+  return {
+    patente: data.patente,
+    chasisVin: data.chasisVin,
+    marca: data.marca || data.brand,
+    modelo: data.modelo || data.model,
+    version: data.version,
+    anio: data.anio || data.year,
+    kilometraje: data.kilometraje != null ? data.kilometraje : data.mileage,
+    combustible: data.combustible,
+    transmision: data.transmision,
+    color: data.color,
+    puertas: data.puertas,
+    precioVenta: data.precioVenta != null ? data.precioVenta : data.price,
+    precioCompra: data.precioCompra,
+    costoTotal: data.costoTotal,
+    estado: data.estado || mapToVehiculoEstado(data.status),
+    ubicacion: data.ubicacion,
+    description: data.description,
+    mainImageUrl: data.mainImageUrl,
+    isFeatured: data.isFeatured,
+    promotionTag: data.promotionTag,
+  };
+}
+
 function buildVehicleWhere({ search, status }) {
   const where = {
     deletedAt: null,
   };
 
   if (status) {
-    where.status = status;
+    where.estado = mapToVehiculoEstado(status);
   }
 
   if (search) {
     where.OR = [
       {
-        brand: {
+        marca: {
           contains: search,
           mode: 'insensitive',
         },
       },
       {
-        model: {
+        modelo: {
+          contains: search,
+          mode: 'insensitive',
+        },
+      },
+      {
+        patente: {
           contains: search,
           mode: 'insensitive',
         },
@@ -63,6 +105,7 @@ async function findById(id) {
       },
       leads: true,
       sales: true,
+      gastos: true,
     },
   });
 
@@ -76,36 +119,30 @@ async function findById(id) {
 }
 
 async function create(data) {
+  const payload = normalizeVehiclePayload(data);
+
   return prisma.vehicle.create({
     data: {
-      brand: data.brand,
-      model: data.model,
-      year: data.year,
-      price: data.price,
-      mileage: data.mileage,
-      status: data.status,
-      description: data.description,
-      mainImageUrl: data.mainImageUrl,
-      isFeatured: data.isFeatured,
-      promotionTag: data.promotionTag,
+      ...payload,
       publishedAt: new Date(),
-      soldAt: data.status === 'SOLD' ? new Date() : null,
+      soldAt: payload.estado === 'VENDIDO' ? new Date() : null,
     },
   });
 }
 
 async function update(id, data) {
   const currentVehicle = await findById(id);
+  const payload = normalizeVehiclePayload(data);
 
   const updateData = {
-    ...data,
+    ...payload,
   };
 
-  if (data.status === 'SOLD') {
+  if (payload.estado === 'VENDIDO') {
     updateData.soldAt = new Date();
   }
 
-  if (data.status && data.status !== 'SOLD') {
+  if (payload.estado && payload.estado !== 'VENDIDO') {
     updateData.soldAt = null;
   }
 
@@ -114,12 +151,12 @@ async function update(id, data) {
     data: updateData,
   });
 
-  if (data.status && currentVehicle.status !== data.status) {
-    if (data.status === 'RESERVED') {
+  if (payload.estado && currentVehicle.estado !== payload.estado) {
+    if (payload.estado === 'RESERVADO') {
       await notificationsService.createVehicleReservedNotification(updatedVehicle);
     }
 
-    if (data.status === 'SOLD') {
+    if (payload.estado === 'VENDIDO') {
       await notificationsService.createVehicleSoldNotification(updatedVehicle);
     }
   }
@@ -129,21 +166,22 @@ async function update(id, data) {
 
 async function updateStatus(id, status) {
   const currentVehicle = await findById(id);
+  const estado = mapToVehiculoEstado(status);
 
   const updatedVehicle = await prisma.vehicle.update({
     where: { id },
     data: {
-      status,
-      soldAt: status === 'SOLD' ? new Date() : null,
+      estado,
+      soldAt: estado === 'VENDIDO' ? new Date() : null,
     },
   });
 
-  if (currentVehicle.status !== status) {
-    if (status === 'RESERVED') {
+  if (currentVehicle.estado !== estado) {
+    if (estado === 'RESERVADO') {
       await notificationsService.createVehicleReservedNotification(updatedVehicle);
     }
 
-    if (status === 'SOLD') {
+    if (estado === 'VENDIDO') {
       await notificationsService.createVehicleSoldNotification(updatedVehicle);
     }
   }
@@ -162,6 +200,65 @@ async function remove(id) {
   });
 }
 
+async function findGastosByVehicleId(vehicleId) {
+  await findById(vehicleId);
+
+  return prisma.gastoVehiculo.findMany({
+    where: { vehiculoId: vehicleId },
+    orderBy: {
+      fecha: 'desc',
+    },
+  });
+}
+
+async function findGastoById(gastoId) {
+  const gasto = await prisma.gastoVehiculo.findUnique({
+    where: { id: gastoId },
+  });
+
+  if (!gasto) {
+    const error = new Error('GastoVehiculo not found');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  return gasto;
+}
+
+async function createGasto(vehicleId, data) {
+  await findById(vehicleId);
+
+  return prisma.gastoVehiculo.create({
+    data: {
+      vehiculoId: vehicleId,
+      concepto: data.concepto,
+      monto: data.monto,
+      fecha: data.fecha || new Date(),
+    },
+  });
+}
+
+async function updateGasto(gastoId, data) {
+  await findGastoById(gastoId);
+
+  return prisma.gastoVehiculo.update({
+    where: { id: gastoId },
+    data: {
+      concepto: data.concepto,
+      monto: data.monto,
+      fecha: data.fecha,
+    },
+  });
+}
+
+async function deleteGasto(gastoId) {
+  await findGastoById(gastoId);
+
+  return prisma.gastoVehiculo.delete({
+    where: { id: gastoId },
+  });
+}
+
 module.exports = {
   findAll,
   findById,
@@ -169,4 +266,8 @@ module.exports = {
   update,
   updateStatus,
   remove,
+  findGastosByVehicleId,
+  createGasto,
+  updateGasto,
+  deleteGasto,
 };

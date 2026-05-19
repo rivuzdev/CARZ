@@ -45,7 +45,7 @@ async function validateVehicleForSale(vehicleId) {
     throw error;
   }
 
-  if (vehicle.status === 'SOLD') {
+  if (vehicle.estado === 'VENDIDO') {
     const error = new Error('Vehicle is already sold');
     error.statusCode = 409;
     throw error;
@@ -114,7 +114,7 @@ async function create(data) {
         id: data.vehicleId,
       },
       data: {
-        status: 'SOLD',
+        estado: 'VENDIDO',
         soldAt: new Date(),
       },
     });

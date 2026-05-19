@@ -4,7 +4,7 @@ const vehiclesService = require('../vehicles/vehicles.service');
 const leadsService = require('../leads/leads.service');
 const testDrivesService = require('../test-drives/testDrives.service');
 
-const ALLOWED_STATUSES = ['AVAILABLE', 'RESERVED'];
+const ALLOWED_STATUSES = ['DISPONIBLE', 'RESERVADO'];
 
 async function getSettings() {
   const settings = await settingsService.getSettings();
@@ -27,30 +27,31 @@ function buildWhereForVehicles({ search, minPrice, maxPrice, year, status, promo
 
   // status: only allow AVAILABLE or RESERVED by default
   if (status && ALLOWED_STATUSES.includes(status)) {
-    where.status = status;
+    where.estado = status;
   } else {
-    where.status = { in: ALLOWED_STATUSES };
+    where.estado = { in: ALLOWED_STATUSES };
   }
 
   if (search) {
     where.OR = [
-      { brand: { contains: search, mode: 'insensitive' } },
-      { model: { contains: search, mode: 'insensitive' } },
+      { marca: { contains: search, mode: 'insensitive' } },
+      { modelo: { contains: search, mode: 'insensitive' } },
+      { patente: { contains: search, mode: 'insensitive' } },
     ];
   }
 
   if (minPrice) {
-    where.price = where.price || {};
-    where.price.gte = Number(minPrice);
+    where.precioVenta = where.precioVenta || {};
+    where.precioVenta.gte = Number(minPrice);
   }
 
   if (maxPrice) {
-    where.price = where.price || {};
-    where.price.lte = Number(maxPrice);
+    where.precioVenta = where.precioVenta || {};
+    where.precioVenta.lte = Number(maxPrice);
   }
 
   if (year) {
-    where.year = Number(year);
+    where.anio = Number(year);
   }
 
   if (promotionTag) {
@@ -88,7 +89,7 @@ async function getVehicleById(id) {
     where: {
       id,
       deletedAt: null,
-      status: { in: ALLOWED_STATUSES },
+      estado: { in: ALLOWED_STATUSES },
     },
     include: {
       images: {

@@ -23,34 +23,64 @@ model User {
 }
 
 model Vehicle {
-  id           Int           @id @default(autoincrement())
+  id           Int               @id @default(autoincrement())
 
-  brand        String
-  model        String
-  year         Int
-  price        Decimal       @db.Decimal(12, 2)
+  // Identificadores
+  patente      String            @unique
+  chasisVin    String?
 
-  mileage      Int           @default(0)
-  status       VehicleStatus @default(AVAILABLE)
-  description  String?
+  // Datos técnicos
+  marca        String
+  modelo       String
+  version      String?
+  anio         Int
+  kilometraje  Int               @default(0)
+  combustible  Combustible       @default(NAFTA)
+  transmision  Transmision       @default(MANUAL)
+  color        String?
+  puertas      Int?
 
-  mainImageUrl String?
+  // Precios y finanzas
+  precioVenta  Decimal           @db.Decimal(12, 2)
+  precioCompra Decimal?          @db.Decimal(12, 2)
+  costoTotal   Decimal?          @db.Decimal(12, 2)
 
-  isFeatured   Boolean       @default(false)
-  promotionTag PromotionTag  @default(NONE)
+  // Estados y ubicación
+  estado       VehiculoEstado    @default(DISPONIBLE)
+  ubicacion    UbicacionVehiculo @default(SALON)
 
-  publishedAt  DateTime?
-  soldAt       DateTime?
+  // Opcionales y metadatos
+  description   String?
+  mainImageUrl  String?
+  isFeatured    Boolean          @default(false)
+  promotionTag  PromotionTag     @default(NONE)
 
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  deletedAt    DateTime?
+  publishedAt   DateTime?
+  soldAt        DateTime?
 
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  deletedAt     DateTime?
+
+  // Relaciones
   images        VehicleImage[]
   leads         Lead[]
   sales         Sale[]
   notifications Notification[]
   testDrives    TestDrive[]
+
+  // Relación de gastos
+  gastos        GastoVehiculo[]
+}
+
+model GastoVehiculo {
+  id         Int      @id @default(autoincrement())
+  vehiculoId Int
+  concepto   String
+  monto      Decimal  @db.Decimal(12, 2)
+  fecha      DateTime @default(now())
+
+  vehicle    Vehicle  @relation(fields: [vehiculoId], references: [id], onDelete: Cascade)
 }
 
 model VehicleImage {
@@ -177,11 +207,7 @@ enum UserRole {
   VIEWER
 }
 
-enum VehicleStatus {
-  AVAILABLE
-  RESERVED
-  SOLD
-}
+// Reemplazado por `VehiculoEstado` usado en `Vehicle`
 
 enum TestDriveStatus {
   PENDING_CONFIRMATION
@@ -212,4 +238,30 @@ enum NotificationType {
   VEHICLE_SOLD
   VEHICLE_RESERVED
   SYSTEM
+}
+
+enum Combustible {
+  NAFTA
+  DIESEL
+  HIBRIDO
+  ELECTRICO
+}
+
+enum Transmision {
+  MANUAL
+  AUTOMATICA
+}
+
+enum VehiculoEstado {
+  DISPONIBLE
+  RESERVADO
+  VENDIDO
+  EN_PREPARACION
+}
+
+enum UbicacionVehiculo {
+  SALON
+  TALLER
+  LAVADERO
+  DEPOSITO
 }
