@@ -70,7 +70,7 @@ async function markAllAsRead() {
 
 async function createNewLeadNotification(lead) {
   const vehicleName = lead.vehicle
-    ? `${lead.vehicle.brand} ${lead.vehicle.model} ${lead.vehicle.year}`
+    ? `${lead.vehicle.marca} ${lead.vehicle.modelo} ${lead.vehicle.anio}`
     : 'consulta general';
 
   return prisma.notification.create({
@@ -90,7 +90,7 @@ async function createVehicleSoldNotification(vehicle) {
     data: {
       type: 'VEHICLE_SOLD',
       title: 'Vehículo vendido',
-      message: `${vehicle.brand} ${vehicle.model} ${vehicle.year} fue marcado como vendido`,
+      message: `${vehicle.marca} ${vehicle.modelo} ${vehicle.anio} fue marcado como vendido`,
       vehicleId: vehicle.id,
       isRead: false,
     },
@@ -102,7 +102,7 @@ async function createVehicleReservedNotification(vehicle) {
     data: {
       type: 'VEHICLE_RESERVED',
       title: 'Vehículo reservado',
-      message: `${vehicle.brand} ${vehicle.model} ${vehicle.year} fue marcado como reservado`,
+      message: `${vehicle.marca} ${vehicle.modelo} ${vehicle.anio} fue marcado como reservado`,
       vehicleId: vehicle.id,
       isRead: false,
     },

@@ -41,6 +41,34 @@ router.patch(
   vehiclesController.updateStatus
 );
 
+
+router.get(
+  '/:id/gastos',
+  authMiddleware,
+  requireRole('ADMIN', 'SELLER', 'VIEWER'),
+  vehiclesController.findGastos
+);
+
+router.post(
+  '/:id/gastos',
+  authMiddleware,
+  requireRole('ADMIN', 'SELLER'),
+  vehiclesController.createGasto
+);
+
+router.put(
+  '/:id/gastos/:gastoId',
+  authMiddleware,
+  requireRole('ADMIN', 'SELLER'),
+  vehiclesController.updateGasto
+);
+
+router.delete(
+  '/:id/gastos/:gastoId',
+  authMiddleware,
+  requireRole('ADMIN'),
+  vehiclesController.deleteGasto
+);
 router.delete(
   '/:id',
   authMiddleware,

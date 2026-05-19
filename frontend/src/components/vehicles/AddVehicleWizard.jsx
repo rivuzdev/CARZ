@@ -1,330 +1,453 @@
 import React, { useState } from 'react';
-import { X, Check, Image as ImageIcon, Star } from 'lucide-react';
+import { X, Lock, Plus, Trash2 } from 'lucide-react';
 import { createVehicle, updateVehicle } from '../../api/vehiclesApi';
+import { LogisticsStatusSection, LogisticsTimeline } from './VehicleLogisticsPanel';
 import './AddVehicleWizard.css';
 
-const AddVehicleWizard = ({ initialData, onClose, onSuccess }) => {
-  const [currentStep, setCurrentStep] = useState(1);
+const combustibleOptions = [
+  { value: 'NAFTA', label: 'Nafta' },
+  { value: 'DIESEL', label: 'Diésel' },
+  { value: 'HIBRIDO', label: 'Híbrido' },
+  { value: 'ELECTRICO', label: 'Eléctrico' },
+];
+
+const transmisionOptions = [
+  { value: 'MANUAL', label: 'Manual' },
+  { value: 'AUTOMATICA', label: 'Automática' },
+];
+
+const estadoOptions = [
+  { value: 'DISPONIBLE', label: 'DISPONIBLE' },
+  { value: 'RESERVADO', label: 'RESERVADO' },
+  { value: 'VENDIDO', label: 'VENDIDO' },
+  { value: 'EN_PREPARACION', label: 'EN_PREPARACIÓN' },
+];
+
+const ubicacionOptions = [
+  { value: 'SALON', label: 'SALÓN' },
+  { value: 'TALLER', label: 'TALLER' },
+  { value: 'LAVADERO', label: 'LAVADERO' },
+  { value: 'DEPOSITO', label: 'DEPÓSITO' },
+];
+
+const tabs = [
+  { key: 'technical', label: 'Datos Técnicos' },
+  { key: 'commercial', label: 'Comercial y Ubicación' },
+  { key: 'logistica', label: 'Logística' },
+  { key: 'costs', label: 'Costos y Gastos (Admin)' },
+];
+
+const safeNumber = (value) => {
+  if (value === '' || value == null) return '';
+  return Number(value).toString();
+};
+
+const AddVehicleWizard = ({ initialData, onClose, onSuccess, onSave }) => {
+  const [activeTab, setActiveTab] = useState('technical');
   const [loading, setLoading] = useState(false);
-  
-  const [formData, setFormData] = useState(() => {
-    if (initialData) {
-      return {
-        brand: initialData.brand || '',
-        model: initialData.model || '',
-        year: initialData.year || new Date().getFullYear(),
-        price: initialData.price || '',
-        mileage: initialData.mileage || '',
-        status: initialData.status || 'AVAILABLE',
-        description: initialData.description || '',
-        mainImageUrl: initialData.mainImageUrl || '',
-        isFeatured: initialData.isFeatured || false,
-        promotionTag: initialData.promotionTag || 'NONE'
-      };
-    }
-    return {
-      brand: '',
-      model: '',
-      year: new Date().getFullYear(),
-      price: '',
-      mileage: '',
-      status: 'AVAILABLE',
-      description: '',
-      mainImageUrl: '',
-      isFeatured: false,
-      promotionTag: 'NONE'
-    };
-  });
 
-  const handleNext = () => {
-    if (currentStep < 4) setCurrentStep(currentStep + 1);
-  };
-
-  const handleBack = () => {
-    if (currentStep > 1) setCurrentStep(currentStep - 1);
-  };
+  const [formData, setFormData] = useState(() => ({
+    marca: initialData?.marca || initialData?.brand || '',
+    modelo: initialData?.modelo || initialData?.model || '',
+    version: initialData?.version || '',
+    anio: safeNumber(initialData?.anio || initialData?.year || new Date().getFullYear()),
+    kilometraje: safeNumber(initialData?.kilometraje || initialData?.mileage || 0),
+    patente: initialData?.patente || '',
+    chasisVin: initialData?.chasisVin || '',
+    combustible: initialData?.combustible || 'NAFTA',
+    transmision: initialData?.transmision || 'MANUAL',
+    color: initialData?.color || '',
+    puertas: safeNumber(initialData?.puertas || ''),
+    precioVenta: safeNumber(initialData?.precioVenta || initialData?.price || ''),
+    estado: initialData?.estado || (initialData?.status === 'RESERVED' ? 'RESERVADO' : initialData?.status === 'SOLD' ? 'VENDIDO' : 'DISPONIBLE'),
+    ubicacion: initialData?.ubicacion || 'SALON',
+    precioCompra: safeNumber(initialData?.precioCompra || ''),
+    description: initialData?.description || '',
+    mainImageUrl: initialData?.mainImageUrl || '',
+    imageUrls: initialData?.imageUrls || (initialData?.mainImageUrl ? [initialData.mainImageUrl] : ['']),
+    gastos: initialData?.gastos?.map((item) => ({ concepto: item.concepto || '', monto: safeNumber(item.monto || '') })) || [{ concepto: '', monto: '' }],
+  }));
 
   const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
+    const { name, value } = e.target;
+    setFormData((prev) => ({
       ...prev,
-      [name]: type === 'checkbox' ? checked : value
+      [name]: name === 'anio' || name === 'kilometraje' || name === 'precioVenta' || name === 'precioCompra' || name === 'puertas'
+        ? value.replace(/^0+(?!$)/, '')
+        : value,
     }));
+  };
+
+  const handleExpenseChange = (index, event) => {
+    const { name, value } = event.target;
+    setFormData((prev) => {
+      const updated = [...prev.gastos];
+      updated[index] = {
+        ...updated[index],
+        [name]: name === 'monto' ? value.replace(/^0+(?!$)/, '') : value,
+      };
+      return { ...prev, gastos: updated };
+    });
+  };
+
+  const handleAddExpense = () => {
+    setFormData((prev) => ({
+      ...prev,
+      gastos: [...prev.gastos, { concepto: '', monto: '' }],
+    }));
+  };
+
+  const handleRemoveExpense = (index) => {
+    setFormData((prev) => ({
+      ...prev,
+      gastos: prev.gastos.filter((_, itemIndex) => itemIndex !== index),
+    }));
+  };
+
+  const handleImageUrlChange = (index, event) => {
+    const { value } = event.target;
+    setFormData((prev) => {
+      const updated = [...prev.imageUrls];
+      updated[index] = value;
+      return { ...prev, imageUrls: updated };
+    });
+  };
+
+  const handleAddImageField = () => {
+    setFormData((prev) => ({
+      ...prev,
+      imageUrls: [...prev.imageUrls, ''],
+    }));
+  };
+
+  const handleRemoveImageField = (index) => {
+    setFormData((prev) => ({
+      ...prev,
+      imageUrls: prev.imageUrls.filter((_, itemIndex) => itemIndex !== index),
+    }));
+  };
+
+  const setAsMainImage = (url) => {
+    setFormData((prev) => ({
+      ...prev,
+      mainImageUrl: url,
+    }));
+  };
+
+  const logisticsEvents = initialData?.logisticsEvents || [
+    { id: 1, title: 'Ingresó a Depósito', date: '03 may', description: 'Recepción del vehículo en el predio y registro logístico.' },
+    { id: 2, title: 'Pasó a Lavadero', date: '04 may', description: 'Limpieza y preparación antes de exhibición.' },
+    { id: 3, title: 'Disponible en Salón', date: '06 may', description: 'Ubicado en el salón principal listo para mostrar.' },
+  ];
+
+  const tabContent = {
+    technical: (
+      <div className="tab-panel">
+        <div className="form-grid">
+          <div className="form-group">
+            <label>Marca</label>
+            <input name="marca" value={formData.marca} onChange={handleChange} placeholder="Ej: Toyota" />
+          </div>
+          <div className="form-group">
+            <label>Modelo</label>
+            <input name="modelo" value={formData.modelo} onChange={handleChange} placeholder="Ej: Corolla" />
+          </div>
+          <div className="form-group">
+            <label>Versión</label>
+            <input name="version" value={formData.version} onChange={handleChange} placeholder="Ej: XEI" />
+          </div>
+          <div className="form-group">
+            <label>Año</label>
+            <input type="number" name="anio" value={formData.anio} onChange={handleChange} />
+          </div>
+          <div className="form-group">
+            <label>Kilometraje</label>
+            <input type="number" name="kilometraje" value={formData.kilometraje} onChange={handleChange} />
+          </div>
+          <div className="form-group">
+            <label>Patente</label>
+            <input name="patente" value={formData.patente} onChange={handleChange} placeholder="ABC123" />
+          </div>
+          <div className="form-group">
+            <label>Chasis/VIN</label>
+            <input name="chasisVin" value={formData.chasisVin} onChange={handleChange} placeholder="ABCDEFG1234567890" />
+          </div>
+          <div className="form-group">
+            <label>Combustible</label>
+            <select name="combustible" value={formData.combustible} onChange={handleChange}>
+              {combustibleOptions.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label>Transmisión</label>
+            <select name="transmision" value={formData.transmision} onChange={handleChange}>
+              {transmisionOptions.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label>Color</label>
+            <input name="color" value={formData.color} onChange={handleChange} placeholder="Ej: Blanco" />
+          </div>
+          <div className="form-group">
+            <label>Puertas</label>
+            <input type="number" name="puertas" value={formData.puertas} onChange={handleChange} />
+          </div>
+        </div>
+      </div>
+    ),
+    commercial: (
+      <div className="tab-panel">
+        <div className="form-grid">
+          <div className="form-group">
+            <label>Precio de venta (ARS)</label>
+            <input type="number" name="precioVenta" value={formData.precioVenta} onChange={handleChange} placeholder="0" />
+          </div>
+          <div className="form-group">
+            <label>Estado</label>
+            <select name="estado" value={formData.estado} onChange={handleChange}>
+              {estadoOptions.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label>Ubicación</label>
+            <select name="ubicacion" value={formData.ubicacion} onChange={handleChange}>
+              {ubicacionOptions.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group full-width">
+            <label>Notas internas</label>
+            <textarea name="description" rows="4" value={formData.description || ''} onChange={handleChange} placeholder="Descripción breve para uso interno." />
+          </div>
+
+          <div className="form-group full-width">
+            <label>Fotos del vehículo</label>
+            <p className="text-muted text-sm">Añadí URLs de imágenes para que la ficha tenga una foto principal y vistas adicionales.</p>
+            <div className="image-urls-list space-y-3">
+              {formData.imageUrls.map((imageUrl, index) => (
+                <div key={`image-url-${index}`} className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="url"
+                      value={imageUrl}
+                      onChange={(e) => handleImageUrlChange(index, e)}
+                      placeholder="https://..."
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setAsMainImage(imageUrl)}
+                    >
+                      Usar como principal
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm text-red-600"
+                      onClick={() => handleRemoveImageField(index)}
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                  {imageUrl && (
+                    <img
+                      src={imageUrl}
+                      alt={`Preview ${index + 1}`}
+                      className="w-full max-h-48 object-cover rounded-lg border"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+            <button type="button" className="btn btn-secondary mt-3" onClick={handleAddImageField}>
+              + Añadir otra foto
+            </button>
+          </div>
+        </div>
+      </div>
+    ),
+    logistica: (
+      <div className="tab-panel space-y-6">
+        <LogisticsStatusSection
+          estado={formData.estado}
+          onChangeEstado={(value) => setFormData((prev) => ({ ...prev, estado: value }))}
+          ubicacion={formData.ubicacion}
+          onChangeUbicacion={(value) => setFormData((prev) => ({ ...prev, ubicacion: value }))}
+        />
+        <LogisticsTimeline events={logisticsEvents} />
+      </div>
+    ),
+    costs: (
+      <div className="tab-panel">
+        <div className="admin-panel">
+          <div className="admin-panel-header">
+            <div>
+              <span className="admin-badge"><Lock size={14} /> Solo Admin</span>
+              <h3>Costos y gastos</h3>
+              <p className="text-muted">Esta sección está destinada a la gestión administrativa.</p>
+            </div>
+          </div>
+
+          <div className="form-grid">
+            <div className="form-group full-width">
+              <label>Precio de compra (ARS)</label>
+              <input type="number" name="precioCompra" value={formData.precioCompra} onChange={handleChange} placeholder="0" />
+              <span className="help-text">Usalo para llevar control del margen y el costo real del vehículo.</span>
+            </div>
+          </div>
+
+          <div className="expenses-panel">
+            <div className="expenses-header">
+              <div>
+                <h4>Gastos extra</h4>
+                <p className="text-muted">Registra los costos adicionales por reparaciones, limpieza o papeles.</p>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddExpense}>
+                <Plus size={14} /> Añadir gasto
+              </button>
+            </div>
+
+            <div className="expenses-table-wrapper">
+              <table className="expenses-table">
+                <thead>
+                  <tr>
+                    <th>Concepto</th>
+                    <th>Monto (ARS)</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {formData.gastos.map((expense, index) => (
+                    <tr key={`expense-${index}`} className="expense-row">
+                      <td>
+                        <input
+                          name="concepto"
+                          value={expense.concepto}
+                          onChange={(e) => handleExpenseChange(index, e)}
+                          placeholder="Ej: Lavado, cambio de aceite"
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          name="monto"
+                          value={expense.monto}
+                          onChange={(e) => handleExpenseChange(index, e)}
+                          placeholder="0"
+                        />
+                      </td>
+                      <td>
+                        <button type="button" className="icon-btn" onClick={() => handleRemoveExpense(index)}>
+                          <Trash2 size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    ),
   };
 
   const handleSubmit = async () => {
     setLoading(true);
+
+    const mainImageUrl = formData.imageUrls?.find((url) => url?.trim()) || formData.mainImageUrl || undefined;
+
+    const payload = {
+      marca: formData.marca,
+      modelo: formData.modelo,
+      version: formData.version,
+      anio: Number(formData.anio) || new Date().getFullYear(),
+      kilometraje: Number(formData.kilometraje) || 0,
+      patente: formData.patente,
+      chasisVin: formData.chasisVin,
+      combustible: formData.combustible,
+      transmision: formData.transmision,
+      color: formData.color,
+      puertas: Number(formData.puertas) || 0,
+      precioVenta: Number(formData.precioVenta) || 0,
+      estado: formData.estado,
+      ubicacion: formData.ubicacion,
+      precioCompra: Number(formData.precioCompra) || 0,
+      description: formData.description,
+      mainImageUrl,
+      isFeatured: initialData?.isFeatured || false,
+      promotionTag: initialData?.promotionTag || 'NONE',
+      // Nota: la sección de gastos es visual y se puede integrar con endpoints de gastos más adelante.
+    };
+
+    const payloadWithLegacy = {
+      ...payload,
+      brand: payload.marca,
+      model: payload.modelo,
+      year: payload.anio,
+      price: payload.precioVenta,
+    };
+
     try {
-      const payload = {
-        ...formData,
-        year: parseInt(formData.year) || new Date().getFullYear(),
-        price: parseFloat(formData.price) || 0,
-        mileage: parseInt(formData.mileage) || 0
-      };
-      
-      if (initialData && initialData.id) {
-        await updateVehicle(initialData.id, payload);
+      if (onSave) {
+        await onSave(payloadWithLegacy);
+      } else if (initialData?.id) {
+        await updateVehicle(initialData.id, payloadWithLegacy);
       } else {
-        await createVehicle(payload);
+        await createVehicle(payloadWithLegacy);
       }
       onSuccess();
     } catch (error) {
-      console.error('Error creating vehicle:', error);
+      console.error('Error saving vehicle:', error);
       alert('Hubo un error al guardar el vehículo.');
     } finally {
       setLoading(false);
     }
   };
 
-  const formatPreviewPrice = (price) => {
-    const val = parseFloat(price);
-    if (isNaN(val)) return '$ 0';
-    return new Intl.NumberFormat('es-AR', {
-      style: 'currency',
-      currency: 'ARS',
-      maximumFractionDigits: 0
-    }).format(val);
-  };
-
   return (
     <div className="wizard-overlay">
-      <div className="wizard-container">
-        
+      <div className="wizard-container max-w-4xl">
         <div className="wizard-header">
-          <div className="flex items-center gap-4">
-            <button className="back-arrow-btn" onClick={onClose}><X size={20}/></button>
-            <div>
-              <h2>{initialData ? 'Editar vehículo' : 'Nuevo vehículo'}</h2>
-              <p className="text-muted text-sm">{initialData ? 'Modificá los datos del vehículo seleccionado.' : 'Completá los pasos para publicar un vehículo en tu inventario.'}</p>
-            </div>
+          <div>
+            <h2>{initialData ? 'Editar vehículo' : 'Nuevo vehículo'}</h2>
+            <p className="text-muted text-sm">{initialData ? 'Modificá los datos del vehículo seleccionado.' : 'Completa el formulario por pestañas para registrar un vehículo.'}</p>
           </div>
-          <button className="text-muted flex items-center gap-1 hover:text-main" onClick={onClose}>
-            <X size={16} /> Cancelar
+          <button className="icon-close-btn" onClick={onClose}>
+            <X size={18} />
           </button>
         </div>
 
-        <div className="wizard-stepper">
-          <div className={`step ${currentStep >= 1 ? 'active' : ''} ${currentStep > 1 ? 'completed' : ''}`}>
-            <div className="step-circle">{currentStep > 1 ? <Check size={14} /> : '1'}</div>
-            <div className="step-text">
-              <strong>Datos básicos</strong>
-              <span>Marca, modelo, año y precio</span>
-            </div>
-          </div>
-          <div className="step-line"></div>
-          
-          <div className={`step ${currentStep >= 2 ? 'active' : ''} ${currentStep > 2 ? 'completed' : ''}`}>
-            <div className="step-circle">{currentStep > 2 ? <Check size={14} /> : '2'}</div>
-            <div className="step-text">
-              <strong>Detalles</strong>
-              <span>Kilometraje, estado y descripción</span>
-            </div>
-          </div>
-          <div className="step-line"></div>
-
-          <div className={`step ${currentStep >= 3 ? 'active' : ''} ${currentStep > 3 ? 'completed' : ''}`}>
-            <div className="step-circle">{currentStep > 3 ? <Check size={14} /> : '3'}</div>
-            <div className="step-text">
-              <strong>Imágenes</strong>
-              <span>Galería y foto principal</span>
-            </div>
-          </div>
-          <div className="step-line"></div>
-
-          <div className={`step ${currentStep >= 4 ? 'active' : ''}`}>
-            <div className="step-circle">4</div>
-            <div className="step-text">
-              <strong>Publicación</strong>
-              <span>Etiquetas y resumen final</span>
-            </div>
-          </div>
+        <div className="tabs-nav">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={`tab-button ${activeTab === tab.key ? 'active' : ''}`}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         <div className="wizard-body">
-          {currentStep === 1 && (
-            <div className="step-content">
-              <h3>Datos básicos del vehículo</h3>
-              <p className="text-muted text-sm mb-6">Esta información es lo primero que verán los clientes en la lista.</p>
-              
-              <div className="form-grid">
-                <div className="form-group">
-                  <label>Marca</label>
-                  <input type="text" name="brand" value={formData.brand} onChange={handleChange} placeholder="Ej: Toyota" />
-                </div>
-                <div className="form-group">
-                  <label>Modelo</label>
-                  <input type="text" name="model" value={formData.model} onChange={handleChange} placeholder="Ej: Corolla XEI" />
-                </div>
-                <div className="form-group">
-                  <label>Año</label>
-                  <input type="number" name="year" value={formData.year} onChange={handleChange} />
-                </div>
-                <div className="form-group">
-                  <label>Precio (ARS)</label>
-                  <input type="number" name="price" value={formData.price} onChange={handleChange} placeholder="0" />
-                  <span className="help-text">Ingresá el precio en pesos. Lo formateamos automáticamente.</span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {currentStep === 2 && (
-            <div className="step-content">
-              <h3>Detalles del vehículo</h3>
-              <p className="text-muted text-sm mb-6">Cuanto más completo el detalle, más rápido se vende.</p>
-              
-              <div className="form-grid">
-                <div className="form-group">
-                  <label>Kilometraje</label>
-                  <input type="number" name="mileage" value={formData.mileage} onChange={handleChange} placeholder="0" />
-                  <span className="help-text">Si es 0 km, dejalo en cero.</span>
-                </div>
-                <div className="form-group">
-                  <label>Estado</label>
-                  <select name="status" value={formData.status} onChange={handleChange}>
-                    <option value="AVAILABLE">Disponible</option>
-                    <option value="RESERVED">Reservado</option>
-                    <option value="SOLD">Vendido</option>
-                  </select>
-                  <span className="help-text">Solo los disponibles aparecen como activos en el listado.</span>
-                </div>
-                <div className="form-group full-width">
-                  <div className="flex justify-between">
-                    <label>Descripción</label>
-                    <span className="text-xs text-muted">{formData.description.length} caracteres</span>
-                  </div>
-                  <textarea 
-                    name="description" 
-                    rows="4" 
-                    value={formData.description} 
-                    onChange={handleChange} 
-                    placeholder="Ej: Único dueño, service oficial al día, equipamiento full..."
-                  ></textarea>
-                  <span className="help-text">Mencioná equipamiento, mantenimiento y todo lo que destaque al vehículo.</span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {currentStep === 3 && (
-            <div className="step-content">
-              <h3>Imágenes del vehículo</h3>
-              <p className="text-muted text-sm mb-6">Las publicaciones con buenas fotos venden hasta 3 veces más rápido.</p>
-              
-              {/* Para simplificar en esta demo, permitimos cargar la URL directamente */}
-              <div className="image-upload-area">
-                {!formData.mainImageUrl ? (
-                  <div className="upload-placeholder">
-                    <div className="icon-circle"><ImageIcon size={24} className="text-muted" /></div>
-                    <strong>Agregá la URL de una imagen</strong>
-                    <p className="text-muted text-sm mb-4">Pega el link de una imagen externa para usar como principal.</p>
-                    <input 
-                      type="text" 
-                      name="mainImageUrl" 
-                      value={formData.mainImageUrl} 
-                      onChange={handleChange} 
-                      className="url-input"
-                      placeholder="https://ejemplo.com/auto.jpg"
-                    />
-                  </div>
-                ) : (
-                  <div className="image-preview-box">
-                    <img src={formData.mainImageUrl} alt="Preview" />
-                    <button className="remove-img-btn" onClick={() => setFormData({...formData, mainImageUrl: ''})}><X size={16}/></button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {currentStep === 4 && (
-            <div className="step-content">
-              <h3>Publicación y resumen</h3>
-              <p className="text-muted text-sm mb-6">Resaltá el vehículo y revisá cómo se va a ver antes de guardar.</p>
-              
-              <div className="publication-grid">
-                <div className="publication-options">
-                  <div className={`feature-toggle ${formData.isFeatured ? 'active' : ''}`} onClick={() => setFormData({...formData, isFeatured: !formData.isFeatured})}>
-                    <div className="feature-icon"><Star size={20} fill={formData.isFeatured ? 'currentColor' : 'none'} /></div>
-                    <div className="feature-text">
-                      <strong>Destacar vehículo</strong>
-                      <p>Aparece primero en el listado y en la home con un sello especial.</p>
-                    </div>
-                    <div className="toggle-badge">{formData.isFeatured ? 'Activado' : 'Desactivado'}</div>
-                  </div>
-
-                  <div className="tags-section">
-                    <label>Etiqueta promocional</label>
-                    <p className="text-muted text-sm mb-3">Opcional. Ayuda a captar la atención del cliente.</p>
-                    <div className="tags-grid">
-                      <button type="button" className={`tag-btn ${formData.promotionTag === 'NONE' ? 'active' : ''}`} onClick={() => setFormData({...formData, promotionTag: 'NONE'})}>Sin etiqueta</button>
-                      <button type="button" className={`tag-btn ${formData.promotionTag === 'OPPORTUNITY' ? 'active' : ''}`} onClick={() => setFormData({...formData, promotionTag: 'OPPORTUNITY'})}>Oportunidad</button>
-                      <button type="button" className={`tag-btn ${formData.promotionTag === 'NEW_ARRIVAL' ? 'active' : ''}`} onClick={() => setFormData({...formData, promotionTag: 'NEW_ARRIVAL'})}>Nuevo ingreso</button>
-                      <button type="button" className={`tag-btn ${formData.promotionTag === 'OFFER' ? 'active' : ''}`} onClick={() => setFormData({...formData, promotionTag: 'OFFER'})}>Oferta</button>
-                      <button type="button" className={`tag-btn ${formData.promotionTag === 'PREMIUM' ? 'active' : ''}`} onClick={() => setFormData({...formData, promotionTag: 'PREMIUM'})}>Premium</button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="preview-section">
-                  <label className="preview-label">VISTA PREVIA</label>
-                  <div className="vehicle-card preview-card">
-                    <div className="vehicle-image-container">
-                      <span className="vehicle-badge badge-green">DISPONIBLE</span>
-                      {formData.isFeatured && <span className="vehicle-badge featured-badge"><Star size={10} fill="currentColor"/> DESTACADO</span>}
-                      <img 
-                        src={formData.mainImageUrl || 'https://via.placeholder.com/400x250?text=Sin+Imagen'} 
-                        alt="Preview" 
-                        className="vehicle-image"
-                      />
-                    </div>
-                    <div className="vehicle-details">
-                      <div className="vehicle-header">
-                        <h3 className="vehicle-title">{formData.brand || 'Marca'} {formData.model || 'Modelo'}</h3>
-                        <span className="vehicle-price">{formatPreviewPrice(formData.price)}</span>
-                      </div>
-                      <div className="vehicle-meta">
-                        <span>{formData.year || new Date().getFullYear()}</span>
-                      </div>
-                      <div className="preview-desc text-sm text-muted mb-4 line-clamp-2">
-                        {formData.description || 'Sin descripción'}
-                      </div>
-                      <div className="vehicle-footer text-muted text-sm">
-                        <span className="flex items-center gap-1">
-                          {formData.mileage || 0} km
-                        </span>
-                        <span className="flex items-center gap-1">
-                          Sucursal Central
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <p className="text-xs text-muted mt-2 text-center">Así se va a ver el vehículo en el listado público.</p>
-                </div>
-              </div>
-            </div>
-          )}
+          {tabContent[activeTab]}
         </div>
 
         <div className="wizard-footer">
-          <button className="btn btn-ghost" onClick={handleBack} disabled={currentStep === 1}>
-            &larr; Atrás
+          <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+          <button className="btn btn-primary" onClick={handleSubmit} disabled={loading}>
+            {loading ? 'Guardando...' : initialData ? 'Guardar cambios' : 'Guardar vehículo'}
           </button>
-          
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-muted">Paso {currentStep} de 4</span>
-            {currentStep < 4 ? (
-              <button className="btn btn-primary" onClick={handleNext}>
-                Siguiente &rarr;
-              </button>
-            ) : (
-              <button className="btn btn-primary flex items-center gap-2" onClick={handleSubmit} disabled={loading}>
-                {loading ? 'Guardando...' : initialData ? 'Guardar cambios' : 'Publicar vehículo'}
-              </button>
-            )}
-          </div>
         </div>
-
       </div>
     </div>
   );

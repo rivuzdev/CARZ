@@ -4,6 +4,8 @@ const {
   createVehicleSchema,
   updateVehicleSchema,
   updateVehicleStatusSchema,
+  createVehicleExpenseSchema,
+  updateVehicleExpenseSchema,
 } = require('./vehicles.validation');
 
 async function findAll(req, res, next) {
@@ -71,6 +73,60 @@ async function updateStatus(req, res, next) {
   }
 }
 
+async function findGastos(req, res, next) {
+  try {
+    const id = parseId(req.params.id, 'vehicle ID');
+
+    const gastos = await vehiclesService.findGastosByVehicleId(id);
+
+    return res.status(200).json(gastos);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function createGasto(req, res, next) {
+  try {
+    const vehicleId = parseId(req.params.id, 'vehicle ID');
+    const data = createVehicleExpenseSchema.parse(req.body);
+
+    const gasto = await vehiclesService.createGasto(vehicleId, data);
+
+    return res.status(201).json(gasto);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function updateGasto(req, res, next) {
+  try {
+    const vehicleId = parseId(req.params.id, 'vehicle ID');
+    const gastoId = parseId(req.params.gastoId, 'gasto ID');
+    const data = updateVehicleExpenseSchema.parse(req.body);
+
+    const gasto = await vehiclesService.updateGasto(gastoId, data);
+
+    return res.status(200).json(gasto);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function deleteGasto(req, res, next) {
+  try {
+    parseId(req.params.id, 'vehicle ID');
+    const gastoId = parseId(req.params.gastoId, 'gasto ID');
+
+    await vehiclesService.deleteGasto(gastoId);
+
+    return res.status(200).json({
+      message: 'Gasto eliminado exitosamente',
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function remove(req, res, next) {
   try {
     const id = parseId(req.params.id, 'vehicle ID');
@@ -91,5 +147,9 @@ module.exports = {
   create,
   update,
   updateStatus,
+  findGastos,
+  createGasto,
+  updateGasto,
+  deleteGasto,
   remove,
 };
